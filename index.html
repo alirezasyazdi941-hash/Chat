@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>چت مدل کوچک — Obsidian Ice</title>
+<style>
+:root{--bg:#04070c;--bg2:#0b1424;--ice:#9fe7ff;--ice2:#5cc8ff;--tx:#e8f6ff;--mut:#7f9db3;--glass:rgba(160,225,255,.07);--line:#000}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:Vazirmatn,Tahoma,"Segoe UI",system-ui,sans-serif;color:var(--tx);background:radial-gradient(1200px 700px at 80% -10%,#12304a 0%,transparent 60%),radial-gradient(900px 600px at 0% 110%,#0d2238 0%,transparent 55%),var(--bg);
+display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:4px solid var(--line);background:linear-gradient(180deg,rgba(159,231,255,.12),rgba(159,231,255,.03))}
+h1{font-size:17px;margin:0;flex:1;letter-spacing:.2px}
+.badge{font-size:11px;padding:4px 9px;border:3px solid var(--line);border-radius:999px;background:var(--glass);color:var(--mut);box-shadow:0 0 0 1px rgba(159,231,255,.25)}
+.badge.ok{color:var(--ice)}
+button,select,input[type=file]{font:inherit}
+.btn{border:3px solid var(--line);background:linear-gradient(180deg,#1b3a55,#102337);color:var(--tx);border-radius:12px;padding:8px 14px;cursor:pointer;box-shadow:0 0 0 1px rgba(159,231,255,.3),inset 0 1px 0 rgba(255,255,255,.15)}
+.btn:active{transform:translateY(1px)}
+.btn.pri{background:linear-gradient(180deg,#6fd6ff,#2e9fd8);color:#031018;font-weight:700}
+.btn:disabled{opacity:.45}
+#chat{flex:1;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:12px;-webkit-overflow-scrolling:touch}
+.msg{max-width:88%;padding:10px 13px;border:3px solid var(--line);border-radius:16px;line-height:1.9;white-space:pre-wrap;word-break:break-word;box-shadow:0 0 0 1px rgba(159,231,255,.22);font-size:15px}
+.msg.u{align-self:flex-start;background:linear-gradient(180deg,#1d4466,#133049)}
+.msg.b{align-self:flex-end;background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.msg.b.live::after{content:"▍";color:var(--ice);animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:0}}
+.empty{margin:auto;text-align:center;color:var(--mut);line-height:2;font-size:14px;padding:20px}
+footer{border-top:4px solid var(--line);padding:10px 12px;background:rgba(5,10,18,.85)}
+.row{display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;resize:none;max-height:140px;min-height:46px;border:3px solid var(--line);border-radius:14px;background:#0a1626;color:var(--tx);padding:10px 12px;font:inherit;font-size:16px;line-height:1.7;outline:none;box-shadow:0 0 0 1px rgba(159,231,255,.3)}
+textarea:focus{box-shadow:0 0 0 2px var(--ice2)}
+details{margin-top:8px;border:3px solid var(--line);border-radius:12px;background:var(--glass);padding:6px 12px;font-size:13px}
+summary{cursor:pointer;color:var(--ice)}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;margin-top:8px}
+.g label{display:flex;flex-direction:column;gap:2px;color:var(--mut)}
+.g b{color:var(--tx);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--ice2)}
+select{background:#0a1626;color:var(--tx);border:3px solid var(--line);border-radius:8px;padding:4px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.note{color:var(--mut);font-size:12px;margin-top:8px;line-height:1.8}
+</style>
+</head>
+<body>
+<header>
+  <h1>❄ چت مدل کوچک</h1>
+  <span class="badge" id="st">در حال بارگذاری…</span><span class="badge ok" id="kb" style="display:none"></span>
+</header>
+<div id="chat"><div class="empty" id="empty">یک پیام بنویس تا مدل جواب بدهد.<br>مدل خیلی کوچک است (چند میلیون پارامتر)،<br>پس انتظار پاسخ‌های کامل و دقیق نداشته باش.</div></div>
+<footer>
+  <div class="row">
+    <textarea id="in" rows="1" placeholder="پیام…"></textarea>
+    <button class="btn pri" id="go">ارسال</button>
+    <button class="btn" id="stop" style="display:none">توقف</button>
+  </div>
+  <details>
+    <summary>تنظیمات و مدل</summary>
+    <div class="g">
+      <label>حالت
+        <select id="mode"><option value="qa">پرسش و پاسخ</option><option value="rag">پرسش با منبع (جست‌وجو)</option><option value="cont">ادامهٔ متن</option></select></label>
+      <label>حافظهٔ گفتگو
+        <select id="mem"><option value="0">خاموش</option><option value="1">روشن</option></select></label>
+      <label>نرمال‌سازی
+        <select id="norm"><option value="rms">RMSNorm</option><option value="ln">LayerNorm</option></select></label>
+      <label>دما <b id="vt">0.5</b><input type="range" id="temp" min="0" max="1.5" step="0.05" value="0.5"></label>
+      <label>Top-K <b id="vk">40</b><input type="range" id="topk" min="1" max="100" step="1" value="40"></label>
+      <label>Top-P <b id="vp">0.9</b><input type="range" id="topp" min="0.1" max="1" step="0.05" value="0.9"></label>
+      <label>تکرارگریزی <b id="vr">1.15</b><input type="range" id="rep" min="1" max="1.6" step="0.05" value="1.15"></label>
+      <label>حداکثر طول <b id="vm">200</b><input type="range" id="max" min="20" max="255" step="5" value="200"></label>
+    </div>
+    <div class="tools">
+      <button class="btn" id="clr">پاک‌کردن گفتگو</button>
+      <button class="btn" id="load">بارگذاری مدل دیگر…</button>
+      <input type="file" id="file" accept=".bin,.json,.zip,.ykb" multiple hidden>
+    </div>
+    <div class="note">فقط model.zip را انتخاب کن (یا model.bin و model.json را با هم؛ kb.ykb هم جداگانه قابل انتخاب است). مدل در همین مرورگر ذخیره می‌شود و دفعهٔ بعد خودکار بارگذاری می‌شود. اگر خروجی بی‌معنی بود، نرمال‌سازی را عوض کن.</div>
+  </details>
+</footer>
+<script>
+
+function makeTok(meta){
+  const V=meta.vocab,bos=meta.bos,tb=[];
+  for(let i=0;i<256;i++)tb.push([i]);
+  if(meta.tokenizer!=='bpe'){
+    while(tb.length<V)tb.push([]);
+    return {bpe:false,tb,enc:s=>Array.from(new TextEncoder().encode(s)),win:32,
+      pen:i=>i<0xD0&&i!==32&&i!==10};
+  }
+  const rank=new Map();
+  meta.merges.forEach(([a,b],i)=>{rank.set(a*65536+b,i);tb.push(tb[a].concat(tb[b]))});
+  while(tb.length<V)tb.push([]);
+  const re=new RegExp(meta.split,'g'),nm=meta.norm||{map:{},drop:''},drop=new Set([...nm.drop]);
+  const normf=s=>{let o='';for(const c of s){if(drop.has(c))continue;const m=nm.map[c];o+=(m!==undefined?m:c)}return o};
+  const cache=new Map(),e8=new TextEncoder();
+  const word=w=>{let r=cache.get(w);if(r)return r;const ids=Array.from(e8.encode(w));
+    while(ids.length>1){let best=-1,bi=-1;
+      for(let i=0;i<ids.length-1;i++){const k=rank.get(ids[i]*65536+ids[i+1]);if(k!==undefined&&(best<0||k<best)){best=k;bi=i}}
+      if(best<0)break;ids.splice(bi,2,256+best)}
+    cache.set(w,ids);return ids};
+  const pen=new Uint8Array(V);
+  for(let i=0;i<V;i++)pen[i]=tb[i].some(b=>b>=0x80||(b>=48&&b<=57)||(b>=65&&b<=90)||(b>=97&&b<=122))?1:0;
+  return {bpe:true,tb,win:64,pen:i=>pen[i]===1,
+    enc:s=>{const o=[];for(const w of normf(s).match(re)||[])for(const t of word(w))o.push(t);return o}};
+}
+function loadModel(buf,meta){
+  const dv=new DataView(buf),W={};
+  for(const t of meta.tensors){
+    const n=t.shape.reduce((a,b)=>a*b,1),a=new Float32Array(n);
+    if(t.dtype==='f32'){for(let i=0;i<n;i++)a[i]=dv.getFloat32(t.offset+4*i,true)}
+    else{const q=new Int8Array(buf,t.offset,n),c=n/t.shape[0];
+      for(let r=0;r<t.shape[0];r++){const s=dv.getFloat32(t.scaleOffset+4*r,true);for(let k=0;k<c;k++)a[r*c+k]=q[r*c+k]*s}}
+    W[t.name]=a;
+  }
+  return {C:meta.config,V:meta.vocab,bos:meta.bos,eos:meta.eos,W,tk:makeTok(meta),normType:meta.norm_type||'rms'};
+}
+
+
+const ab=u=>u.buffer.slice(u.byteOffset,u.byteOffset+u.byteLength);
+async function unzip(buf){
+  const dv=new DataView(buf),u8=new Uint8Array(buf);let e=buf.byteLength-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('zip نامعتبر');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};
+  for(let i=0;i<n;i++){
+    if(dv.getUint32(p,true)!==0x02014b50)break;
+    const meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u8.subarray(p+46,p+46+nl));
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);
+    let data=u8.subarray(ds,ds+csz);
+    if(meth===8){const s=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));data=new Uint8Array(await new Response(s).arrayBuffer())}
+    else if(meth!==0)throw new Error('روش فشرده‌سازی zip پشتیبانی نمی‌شود');
+    out[name.split('/').pop()]=data;p+=46+nl+xl+cl;
+  }
+  return out;
+}
+const gunz=async u8=>new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+function fnv(s){let h=0x811C9DC5;for(const b of new TextEncoder().encode(s))h=Math.imul(h^b,0x01000193)>>>0;return h}
+async function kbOpen(ab){
+  if(new TextDecoder().decode(new Uint8Array(ab,0,4))!=='YKB1')throw new Error('فایل kb.ykb نامعتبر است');
+  const hl=new DataView(ab).getUint32(4,true),h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,8,hl))),base=8+hl;
+  const get=async o=>JSON.parse(new TextDecoder().decode(await gunz(new Uint8Array(ab,base+o[0],o[1]))));
+  const dl=await get(h.dl),sepRe=new RegExp(h.sep),stop=new Set(h.stop),drop=new Set([...h.norm.drop]);
+  const norm=s=>{let o='';for(const c of s){if(drop.has(c))continue;const m=h.norm.map[c];o+=(m!==undefined?m:c)}return o};
+  const tokenize=t=>{t=norm(t).toLowerCase().replace(/[ً-ٰٟ]/g,'').replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6F0));
+    const out=[];for(let w of t.split(sepRe)){const n=[...w].length;if(n<2||stop.has(w))continue;if(n>4&&w.endsWith('ها'))w=w.slice(0,-2);out.push(w)}return out};
+  const shc=new Map(),dcc=new Map();
+  async function search(q,k){
+    const sc=new Map();
+    for(const t of new Set(tokenize(q))){const si=fnv(t)%h.nshards;
+      if(!shc.has(si))shc.set(si,await get(h.shards[si]));
+      const obj=shc.get(si);if(!Object.hasOwn(obj,t))continue;const flat=obj[t];
+      const df=flat.length/2,idf=Math.log(1+(h.N-df+0.5)/(df+0.5));let d=0;
+      for(let i=0;i<flat.length;i+=2){d+=flat[i];const tf=flat[i+1];
+        sc.set(d,(sc.get(d)||0)+idf*tf*(h.k1+1)/(tf+h.k1*(1-h.b+h.b*dl[d]/h.avgdl)))}}
+    const res=[],seen=new Set();
+    for(const [d,s] of [...sc.entries()].sort((x,y)=>y[1]-x[1]||x[0]-y[0])){
+      const g=Math.floor(d/h.per);if(!dcc.has(g))dcc.set(g,await get(h.docs[g]));
+      const [title,text]=dcc.get(g)[d%h.per];if(seen.has(title))continue;seen.add(title);
+      res.push({title,text,score:s});if(res.length>=k)break}
+    return res}
+  return {N:h.N,search,tokenize};
+}
+async function ragPrompt(q,cap){
+  const tk=M.tk,tail=tk.enc('پرسش: '+q+'\nپاسخ:');
+  if(!KB)return {ids:tail,srcs:[]};
+  const qt=KB.tokenize(q);let res=qt.length?await KB.search(q,2):[];
+  if(qt.length===1)res=res.filter(r=>KB.tokenize(r.title).join(' ')===qt[0]);   // one word: only an article with exactly that title (avoids noise for "سلام")
+  res=res.reverse();
+  let ids=[],srcs=[];
+  for(const r of res){
+    let p=tk.enc('منبع: '+r.text+'\n');const room=cap-tail.length-ids.length;
+    if(room<30)continue;if(p.length>room)p=p.slice(0,room);
+    ids=ids.concat(p);srcs.push(r.title);
+  }
+  return {ids:ids.concat(tail),srcs:srcs.reverse()};
+}
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('yazdi-chat',1);r.onupgradeneeded=()=>r.result.createObjectStore('m');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function idbSet(k,v){const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('m','readwrite');t.objectStore('m').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+async function idbGet(k){const d=await idb();return new Promise((res,rej)=>{const r=d.transaction('m').objectStore('m').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+
+function mv(o,M,x,r,c){for(let i=0;i<r;i++){let s=0;const b=i*c;for(let k=0;k<c;k++)s+=M[b+k]*x[k];o[i]=s}}
+class Runner{
+  constructor(M,norm){
+    this.M=M;const C=M.C;this.L=C.n_layer;this.H=C.n_head;this.E=C.n_embd;this.T=C.ctx;this.norm=norm||'rms';
+    const E=this.E,T=this.T;
+    this.K=[];this.V=[];for(let l=0;l<this.L;l++){this.K.push(new Float32Array(T*E));this.V.push(new Float32Array(T*E))}
+    this.x=new Float32Array(E);this.h=new Float32Array(E);this.qkv=new Float32Array(3*E);this.att=new Float32Array(E);
+    this.tmp=new Float32Array(E);this.hid=new Float32Array(4*E);this.sc=new Float32Array(T);this.lg=new Float32Array(M.V);this.pos=0;
+  }
+  reset(){this.pos=0}
+  nrm(o,x,w){
+    const E=this.E;let m=0;
+    if(this.norm==='ln'){for(let i=0;i<E;i++)m+=x[i];m/=E}
+    let v=0;for(let i=0;i<E;i++){const d=x[i]-m;v+=d*d}
+    const s=1/Math.sqrt(v/E+1e-5);
+    for(let i=0;i<E;i++)o[i]=(x[i]-m)*s*w[i];
+  }
+  step(tok){
+    const W=this.M.W,{E,H,x,h,qkv,att,tmp,hid,sc}=this,p=this.pos,hd=E/H,sq=Math.sqrt(hd);
+    if(p>=this.T)throw new Error('ctx full');
+    for(let i=0;i<E;i++)x[i]=W.wte[tok*E+i]+W.wpe[p*E+i];
+    for(let l=0;l<this.L;l++){
+      const P='b'+l+'.';
+      this.nrm(h,x,W[P+'ln1']);mv(qkv,W[P+'qkv'],h,3*E,E);
+      const K=this.K[l],V=this.V[l];
+      for(let i=0;i<E;i++){K[p*E+i]=qkv[E+i];V[p*E+i]=qkv[2*E+i]}
+      for(let hh=0;hh<H;hh++){
+        const o=hh*hd;let mx=-1e30;
+        for(let t=0;t<=p;t++){let s=0;for(let d=0;d<hd;d++)s+=qkv[o+d]*K[t*E+o+d];s/=sq;sc[t]=s;if(s>mx)mx=s}
+        let z=0;for(let t=0;t<=p;t++){sc[t]=Math.exp(sc[t]-mx);z+=sc[t]}
+        for(let d=0;d<hd;d++){let a=0;for(let t=0;t<=p;t++)a+=sc[t]*V[t*E+o+d];att[o+d]=a/z}
+      }
+      mv(tmp,W[P+'proj'],att,E,E);for(let i=0;i<E;i++)x[i]+=tmp[i];
+      this.nrm(h,x,W[P+'ln2']);mv(hid,W[P+'fc'],h,4*E,E);
+      for(let i=0;i<4*E;i++){const u=hid[i];hid[i]=0.5*u*(1+Math.tanh(0.7978845608*(u+0.044715*u*u*u)))}
+      mv(tmp,W[P+'mproj'],hid,E,4*E);for(let i=0;i<E;i++)x[i]+=tmp[i];
+    }
+    this.nrm(h,x,W.lnf);mv(this.lg,W.wte,h,this.M.V,E);
+    this.pos++;return this.lg;
+  }
+}
+
+function sampleTok(lg,recent,o){
+  const c=[],tk=o.tk;
+  for(let i=0;i<lg.length;i++){
+    if(i===o.bos)continue;let v=lg[i];
+    if(o.rep>1&&recent.includes(i)&&tk.pen(i))v=v>0?v/o.rep:v*o.rep;
+    c.push([i,v]);
+  }
+  if(o.temp<=0.01){let b=c[0];for(const e of c)if(e[1]>b[1])b=e;return b[0]}
+  c.sort((a,b)=>b[1]-a[1]);
+  const k=c.slice(0,Math.max(1,o.topk)),mx=k[0][1];
+  let z=0;for(const e of k){e[1]=Math.exp((e[1]-mx)/o.temp);z+=e[1]}
+  let cum=0,cut=k.length;for(let i=0;i<k.length;i++){cum+=k[i][1]/z;if(cum>=o.topp){cut=i+1;break}}
+  const kk=k.slice(0,cut);z=0;for(const e of kk)z+=e[1];
+  let r=Math.random()*z;for(const e of kk){r-=e[1];if(r<=0)return e[0]}
+  return kk[kk.length-1][0];
+}
+// prompt: token ids. onUpdate(bytesSoFar). returns output BYTES (stop sequence trimmed)
+async function generate(R,prompt,o,onUpdate,stop){
+  const T=R.T,M=R.M,tk=M.tk;let ids=[M.bos,...prompt];
+  if(ids.length>T-1)ids=ids.slice(ids.length-(T-1));
+  R.reset();let lg;for(const t of ids)lg=R.step(t);
+  const ob=[],stops=o.stops||[];o.tk=tk;o.bos=M.bos;
+  for(let n=0;n<o.max&&!stop();n++){
+    const t=sampleTok(lg,ids.slice(-tk.win),o);
+    if(t===M.eos)break;
+    ids.push(t);for(const b of tk.tb[t])ob.push(b);
+    const hit=stops.find(sb=>ob.length>=sb.length&&sb.every((b,i)=>ob[ob.length-sb.length+i]===b));
+    if(hit){ob.length-=hit.length;break}
+    if(R.pos>=T){const keep=ids.slice(-Math.floor(T/2));R.reset();for(const k of keep)lg=R.step(k);ids=keep}
+    else lg=R.step(t);
+    if(n%3===0){onUpdate(ob);await new Promise(r=>setTimeout(r,0))}
+  }
+  onUpdate(ob);return ob;
+}
+
+
+const $=s=>document.getElementById(s);
+const B64=null,META=null;
+let M=null,R=null,busy=false,halt=false,hist=[],lastSrc=[],KB=null;
+function b64buf(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer}
+function setModel(buf,meta,src){
+  M=loadModel(buf,meta);$('norm').value=M.normType;R=new Runner(M,$('norm').value);
+  $('max').max=M.C.ctx-1;if(+$('max').value>M.C.ctx-1){$('max').value=M.C.ctx-1;$('vm').textContent=$('max').value}
+  const n=Object.values(M.W).reduce((a,x)=>a+x.length,0);
+  $('st').textContent='✓ '+(n/1e6).toFixed(2)+'M پارامتر · '+M.C.n_layer+' لایه · ctx '+M.C.ctx+(M.tk.bpe?' · BPE '+M.V:' · بایتی');
+  $('st').className='badge ok';
+}
+autoLoad();autoKB();
+$('norm').onchange=()=>{if(M)R=new Runner(M,$('norm').value)};
+for(const [i,v] of [['temp','vt'],['topk','vk'],['topp','vp'],['rep','vr'],['max','vm']])$(i).oninput=()=>$(v).textContent=$(i).value;
+$('load').onclick=()=>$('file').click();
+async function setKB(ab){
+  KB=await kbOpen(ab);$('kb').style.display='';$('kb').textContent='دانش '+KB.N.toLocaleString('fa')+' متن';
+  $('mode').value='rag';try{await idbSet('kb',ab)}catch(_){}
+}
+$('file').onchange=async e=>{
+  try{
+    const fs=[...e.target.files],zf=fs.find(f=>/\.zip$/i.test(f.name)),kf=fs.find(f=>/\.ykb$/i.test(f.name));
+    let bin=null,meta=null,kbb=null;
+    if(zf){const z=await unzip(await zf.arrayBuffer());
+      if(z['model.bin']&&z['model.json']){bin=ab(z['model.bin']);meta=JSON.parse(new TextDecoder().decode(z['model.json']))}
+      if(z['kb.ykb'])kbb=ab(z['kb.ykb']);
+      if(!bin&&!kbb)throw new Error('model.bin و model.json داخل zip پیدا نشد')}
+    else{const bf=fs.find(f=>/\.bin$/i.test(f.name)),jf=fs.find(f=>/\.json$/i.test(f.name));
+      if(bf&&jf){bin=await bf.arrayBuffer();meta=JSON.parse(await jf.text())}
+      else if(!kf){alert('model.zip را انتخاب کن، یا model.bin و model.json را با هم، یا kb.ykb را.');return}}
+    if(kf)kbb=await kf.arrayBuffer();
+    if(bin){setModel(bin,meta);hist=[];try{await idbSet('m',{bin,meta});$('st').textContent+=' · ذخیره شد'}catch(_){}}
+    if(kbb)await setKB(kbb);
+  }catch(x){alert('خوانده نشد: '+x.message)}
+  e.target.value='';
+};
+function add(cls,t){$('empty')&&($('empty').remove());const d=document.createElement('div');d.className='msg '+cls;d.dir='auto';d.textContent=t;$('chat').appendChild(d);$('chat').scrollTop=1e9;return d}
+const enc=new TextEncoder(),dec=new TextDecoder('utf-8');
+async function buildPrompt(text){
+  const tk=M.tk,cap=M.C.ctx-1-Number($('max').value);
+  const fit=a=>{if(a.length<=cap)return a;a=a.slice(a.length-Math.max(cap,32));return a};
+  if($('mode').value==='cont')return fit(tk.enc(text));
+  lastSrc=[];
+  if($('mode').value==='rag'){const r=await ragPrompt(text,cap);lastSrc=r.srcs;return r.ids}
+  let s='';
+  if($('mem').value==='1')for(const h of hist)s+='پرسش: '+h[0]+'\nپاسخ: '+h[1]+'\n';
+  s+='پرسش: '+text+'\nپاسخ:';
+  let b=tk.enc(s);
+  if(b.length>cap){b=b.slice(b.length-Math.max(cap,32));if(!tk.bpe){let i=0;while(i<b.length&&(b[i]&0xC0)===0x80)i++;b=b.slice(i)}}
+  return b;
+}
+async function send(){
+  const text=$('in').value.trim();if(!text||busy||!R)return;
+  $('in').value='';busy=true;halt=false;$('go').style.display='none';$('stop').style.display='';
+  add('u',text);const box=add('b live','');
+  const o={temp:+$('temp').value,topk:+$('topk').value,topp:+$('topp').value,rep:+$('rep').value,max:+$('max').value,
+    stops:$('mode').value==='cont'?[]:[[...enc.encode('\nپرسش:')],[...enc.encode('\nمنبع:')]]};
+  let out=[];
+  try{
+    out=await generate(R,await buildPrompt(text),o,b=>{box.textContent=dec.decode(new Uint8Array(b));$('chat').scrollTop=1e9},()=>halt);
+  }catch(e){box.textContent='خطا: '+e.message}
+  const ans=dec.decode(new Uint8Array(out)).trim();
+  box.classList.remove('live');if(!ans)box.textContent='(پاسخی تولید نشد)';else box.textContent=ans+(lastSrc.length?'\n\n— منبع: '+lastSrc.join('، '):'');
+  if(ans)hist.push([text,ans]);if(hist.length>6)hist.shift();
+  busy=false;$('go').style.display='';$('stop').style.display='none';
+}
+$('go').onclick=send;$('stop').onclick=()=>halt=true;
+$('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
+$('in').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(140,e.target.scrollHeight)+'px'});
+$('clr').onclick=()=>{halt=true;hist=[];$('chat').innerHTML='<div class="empty" id="empty">گفتگو پاک شد.</div>'};
+
+async function autoKB(){
+  try{const r=await fetch('kb.ykb',{cache:'no-cache'});if(r.ok){await setKB(await r.arrayBuffer());return}}catch(_){}
+  try{const v=await idbGet('kb');if(v)await setKB(v)}catch(_){}
+}
+async function autoLoad(){
+  try{const [j,b]=await Promise.all([fetch('model.json',{cache:'no-cache'}),fetch('model.bin',{cache:'no-cache'})]);
+    if(j.ok&&b.ok){setModel(await b.arrayBuffer(),await j.json());return}}catch(_){}
+  try{const v=await idbGet('m');if(v){setModel(v.bin,v.meta);return}}catch(_){}
+  $('st').textContent='مدلی بارگذاری نشده — تنظیمات و مدل ← بارگذاری مدل دیگر';
+}
+</script>
+</body>
+</html>
